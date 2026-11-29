@@ -134,7 +134,10 @@ namespace EventHub.Application.Features.Payment.Commands.ProcessPaymobWebhook
                 }
 
 
-                if (payment.Status == PaymentStatus.Succeeded ||payment.Status == PaymentStatus.Failed)
+                if (payment.Status == PaymentStatus.Succeeded ||
+                    payment.Status == PaymentStatus.Failed ||
+                    payment.Status == PaymentStatus.RefundPending ||
+                    payment.Status == PaymentStatus.Refunded)
                 {
                     if (payment.PaymobTransactionId != transactionId)
                     {
@@ -217,15 +220,23 @@ namespace EventHub.Application.Features.Payment.Commands.ProcessPaymobWebhook
                     !booking.ExpiresAt.HasValue ||
                     booking.ExpiresAt.Value <= now)
                 {
-                    payment.Status = PaymentStatus.Succeeded;
+                    payment.Status = PaymentStatus.RefundPending;
                     payment.PaymobTransactionId = transactionId;
                     payment.UpdatedAt = now;
+
                     payment.FailureReason =
                         "Payment succeeded after booking expiration or status change. Refund review is required.";
+
+                    if (booking.Status != BookingStatus.Confirmed)
+                    {
+                        booking.Status = BookingStatus.RefundPending;
+                    }
 
                     await _unitOfWork.SaveChangesAsync(cancellationToken);
 
                     return Result<bool>.Ok(true);
+
+                    
                 }
 
                 var bookingItemRepository =
@@ -235,19 +246,22 @@ namespace EventHub.Application.Features.Payment.Commands.ProcessPaymobWebhook
                     new GetBookingItemsByBookingIdSpecification(booking.Id),
                     cancellationToken);
 
-                if (bookingItems.Count == 0 ||
-                    bookingItems.Any(item => item.Quantity <= 0))
+                if (bookingItems.Count == 0 || bookingItems.Any(item => item.Quantity <= 0))
                 {
-                    payment.Status = PaymentStatus.Succeeded;
+                    payment.Status = PaymentStatus.RefundPending;
                     payment.PaymobTransactionId = transactionId;
                     payment.UpdatedAt = now;
+
                     payment.FailureReason =
-                        "Payment succeeded but booking items are missing or invalid. Manual review is required.";
+                        "Payment succeeded but booking items are missing or invalid. Refund review is required.";
+
+                    booking.Status = BookingStatus.RefundPending;
 
                     await _unitOfWork.SaveChangesAsync(cancellationToken);
 
                     return Result<bool>.Ok(true);
                 }
+            
 
                 var ticketRepository = _unitOfWork.GetRepository<Ticket, Guid>();
 

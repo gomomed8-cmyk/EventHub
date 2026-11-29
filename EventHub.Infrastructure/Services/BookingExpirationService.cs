@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EventHub.Infrastructure.Services
 {
-    public sealed class BookingExpirationService
-        : IBookingExpirationService
+    public sealed class BookingExpirationService : IBookingExpirationService
     {
         private readonly IUnitOfWork _unitOfWork;
 
@@ -16,8 +15,7 @@ namespace EventHub.Infrastructure.Services
             _unitOfWork = unitOfWork;
         }
 
-        public async Task ProcessingExpiredBookingsAsync(
-            CancellationToken ct = default)
+        public async Task ProcessingExpiredBookingsAsync(CancellationToken ct = default)
         {
             var now = DateTime.UtcNow;
 
@@ -27,8 +25,7 @@ namespace EventHub.Infrastructure.Services
             var categoryRepository =
                 _unitOfWork.GetRepository<TicketCategory, Guid>();
 
-            var eventRepository =
-                _unitOfWork.GetRepository<Event, Guid>();
+            
 
             await _unitOfWork.BeginTransactionAsync(ct);
 
@@ -62,6 +59,12 @@ namespace EventHub.Infrastructure.Services
                             "The event associated with the booking was not found.");
                     }
 
+                    if (booking.BookingItems.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "A pending booking must contain at least one booking item.");
+                    }
+
                     foreach (var item in booking.BookingItems)
                     {
                         if (item.Quantity <= 0)
@@ -91,8 +94,20 @@ namespace EventHub.Infrastructure.Services
                                     "The ticket category does not belong to this event.");
                             }
 
-                            category.AvailableQuantity = checked(
+                            var newCategoryQuantity = checked(
                                 category.AvailableQuantity + item.Quantity);
+
+                            var newEventQuantity = checked(
+                                booking.Event.AvailableQuantity + item.Quantity);
+
+                            if (newCategoryQuantity > category.Capacity ||newEventQuantity > booking.Event.Capacity)
+                            {
+                                throw new InvalidOperationException(
+                                    "Restoring booking inventory would exceed the available capacity.");
+                            }
+
+                            category.AvailableQuantity = newCategoryQuantity;
+                            booking.Event.AvailableQuantity = newEventQuantity;
                         }
                         else if (booking.Event.TicketMode ==
                                  TicketMode.GeneralAdmission)
@@ -103,8 +118,16 @@ namespace EventHub.Infrastructure.Services
                                     "General Admission booking items must not have a ticket category.");
                             }
 
-                            booking.Event.AvailableQuantity = checked(
-                                booking.Event.AvailableQuantity + item.Quantity);
+                            var newAvailableQuantity = checked(
+                                 booking.Event.AvailableQuantity + item.Quantity);
+
+                            if (newAvailableQuantity > booking.Event.Capacity)
+                            {
+                                throw new InvalidOperationException(
+                                    "Restoring booking inventory would exceed event capacity.");
+                            }
+
+                            booking.Event.AvailableQuantity = newAvailableQuantity;
                         }
                         else
                         {
@@ -122,14 +145,14 @@ namespace EventHub.Infrastructure.Services
             }
             catch (DbUpdateConcurrencyException)
             {
-                await _unitOfWork.RollbackTransactionAsync(ct);
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
 
                 
                 throw;
             }
             catch
             {
-                await _unitOfWork.RollbackTransactionAsync(ct);
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 throw;
             }
         }

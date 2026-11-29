@@ -7,6 +7,7 @@ namespace EventHub.Domain.Enums
         Pending = 1,
         Confirmed,
         Expired,
-        Cancelled
+        Cancelled,
+        RefundPending
     }
 }

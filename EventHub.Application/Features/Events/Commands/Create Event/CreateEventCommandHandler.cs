@@ -111,8 +111,7 @@ namespace EventHub.Application.Features.Events.Commands.Create_Event
             eventEntity.Status = EventStatus.Draft;
             eventEntity.OrganizerId = userId;
 
-            eventEntity.DuplicateFingerprint =
-    EventFingerprintGenerator.Generate(eventEntity);
+            eventEntity.DuplicateFingerprint =EventFingerprintGenerator.Generate(eventEntity);
 
             var duplicateSpec = new DuplicateEventSpecification(eventEntity);
 

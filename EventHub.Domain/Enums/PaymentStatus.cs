@@ -7,6 +7,7 @@ namespace EventHub.Domain.Enums
         Pending = 1,
         Succeeded,
         Failed,
-        Refunded
+        Refunded,
+        RefundPending
     }
 }
