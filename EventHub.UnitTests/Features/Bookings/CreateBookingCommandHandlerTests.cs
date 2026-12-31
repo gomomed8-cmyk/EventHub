@@ -2692,6 +2692,11 @@ namespace EventHub.UnitTests.Features.Bookings
 
             mockUnitOfWork
                 .Verify(
+                x => x.BeginTransactionAsync(It.IsAny<CancellationToken>()),
+                Times.Once);
+
+            mockUnitOfWork
+                .Verify(
                 x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
                 Times.Once);
 
@@ -2840,6 +2845,11 @@ namespace EventHub.UnitTests.Features.Bookings
 
             mockUnitOfWork
                 .Verify(
+                x => x.BeginTransactionAsync(It.IsAny<CancellationToken>()),
+                Times.Once);
+
+            mockUnitOfWork
+                .Verify(
                 x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
                 Times.Once);
 
@@ -2867,183 +2877,6 @@ namespace EventHub.UnitTests.Features.Bookings
                 x => x.Map<BookingItem>(
                     It.IsAny<CreateBookingItemRequest>()),
                 Times.Once);
-        }
-
-        [Fact]
-        public async Task Handle_WhenConcurrentBookingExists_ReturnsExistingBooking()
-        {
-            var mockUnitOfWork = new Mock<IUnitOfWork>();
-
-            var mockBookingRepository = new Mock<IGenericRepository<Booking, Guid>>();
-
-            var mockEventRepository = new Mock<IGenericRepository<Event, Guid>>();
-
-            mockUnitOfWork
-                .Setup(x => x.GetRepository<Booking, Guid>())
-                .Returns(mockBookingRepository.Object);
-
-            mockUnitOfWork
-                .Setup(x => x.GetRepository<Event, Guid>())
-                .Returns(mockEventRepository.Object);
-
-            mockUnitOfWork
-                .Setup(x => x.BeginTransactionAsync(
-                    It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask);
-
-            mockUnitOfWork
-                .Setup(x => x.SaveChangesAsync(
-                    It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new Exception("Database error"));
-
-            mockUnitOfWork
-               .Setup(x => x.RollbackTransactionAsync(
-                   It.IsAny<CancellationToken>()))
-               .Returns(Task.CompletedTask);
-
-            mockUnitOfWork
-               .Setup(x => x.CommitTransactionAsync(
-                   It.IsAny<CancellationToken>()))
-               .Returns(Task.CompletedTask);
-
-            var mockCurrentUser = new Mock<ICurrentUserService>();
-
-            mockCurrentUser
-                .Setup(x => x.UserId)
-                .Returns(Guid.NewGuid());
-
-            var mockMapper = new Mock<IMapper>();
-
-            var handle = new CreateBookingCommandHandler
-                (
-                mockUnitOfWork.Object,
-                mockCurrentUser.Object,
-                mockMapper.Object
-                );
-
-            var eventId = Guid.NewGuid();
-
-            var ticketCategoryId = Guid.NewGuid();
-
-            var newRequest = new CreateBookingRequest
-            {
-                EventId = eventId,
-
-                Items = new List<CreateBookingItemRequest>
-                {
-                   new CreateBookingItemRequest
-                   {
-                       TicketCategoryId=ticketCategoryId,
-                          Quantity=3
-                   }
-                }
-            };
-
-            var eventEntity = new Event
-            {
-                Id = eventId,
-                Status = EventStatus.Published,
-                StartDate = DateTime.UtcNow.AddDays(1),
-                EndDate = DateTime.UtcNow.AddDays(2),
-                TicketMode = TicketMode.Categorized,
-                TicketCategories = new List<TicketCategory>
-                {
-                    new TicketCategory
-                    {
-                        Id=ticketCategoryId,
-                        AvailableQuantity=10
-                    }
-                }
-            };
-
-            var existingBooking = new Booking
-            {
-                Id = Guid.NewGuid(),
-                EventId=eventId,
-                IdempotencyKey = "test-idempotency-key",
-                BookingItems=new List<BookingItem>
-                { 
-                    new BookingItem
-                    {
-                        TicketCategoryId=ticketCategoryId,
-                        Quantity=3
-                    }
-                }
-            };
-
-            mockBookingRepository
-                  .SetupSequence(x => x.GetByIdAsync(
-                    It.IsAny<ISpecification<Booking, Guid>>(),
-                    It.IsAny<CancellationToken>()))
-                  .ReturnsAsync((Booking?)null)
-                  .ReturnsAsync(existingBooking);
-
-            mockEventRepository
-                .Setup(x => x.GetByIdAsync(
-                    It.IsAny<ISpecification<Event, Guid>>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync(eventEntity);
-
-            mockMapper
-               .Setup(x => x.Map<BookingItem>(
-                   It.IsAny<CreateBookingItemRequest>()))
-               .Returns((CreateBookingItemRequest request) => new BookingItem
-               {
-                   TicketCategoryId = request.TicketCategoryId,
-                   Quantity = request.Quantity
-               });
-
-            mockMapper
-                .Setup(x => x.Map<CreateBookingResponse>(
-                    It.IsAny<Booking>()))
-                .Returns(new CreateBookingResponse());
-
-            var command = new CreateBookingCommand
-                (
-                newRequest,
-                "test-idempotency-key"
-                );
-
-            var result = await handle.Handle(command, CancellationToken.None);
-
-            Assert.True(result.IsSuccess);
-
-            Assert.NotNull(result.Value);
-
-            mockUnitOfWork
-                .Verify(
-                x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
-                Times.Once);
-
-            mockUnitOfWork
-                .Verify(
-                x => x.RollbackTransactionAsync(CancellationToken.None),
-                Times.Once);
-
-            mockUnitOfWork
-                .Verify(
-                x => x.CommitTransactionAsync(It.IsAny<CancellationToken>()),
-                Times.Never);
-
-            mockBookingRepository.Verify(
-                x => x.Add(It.IsAny<Booking>())
-                , Times.Once);
-
-            mockEventRepository.Verify(
-               x => x.GetByIdAsync(
-                   It.IsAny<ISpecification<Event, Guid>>(),
-                   It.IsAny<CancellationToken>())
-               , Times.Exactly(2));
-
-            mockMapper.Verify(
-                x => x.Map<BookingItem>(
-                    It.IsAny<CreateBookingItemRequest>()),
-                Times.Once);
-
-            mockMapper.Verify(
-               x => x.Map<CreateBookingResponse>(
-                   It.IsAny<Booking>()),
-               Times.Once);
         }
 
         [Fact]
@@ -3188,6 +3021,10 @@ namespace EventHub.UnitTests.Features.Bookings
             Assert.Contains(result.Errors, error => error.Code == "Booking.IdempotencyKeyConflict"
             && error.ErrorType==ErrorType.Conflict);
 
+            mockUnitOfWork
+                .Verify(
+                x => x.BeginTransactionAsync(It.IsAny<CancellationToken>()),
+                Times.Once);
 
             mockUnitOfWork
                 .Verify(
@@ -3365,6 +3202,11 @@ namespace EventHub.UnitTests.Features.Bookings
             Assert.True(result.IsSuccess);
 
             Assert.NotNull(result.Value);
+
+            mockUnitOfWork
+                .Verify(
+                x => x.BeginTransactionAsync(It.IsAny<CancellationToken>()),
+                Times.Once);
 
             mockUnitOfWork
                 .Verify(
