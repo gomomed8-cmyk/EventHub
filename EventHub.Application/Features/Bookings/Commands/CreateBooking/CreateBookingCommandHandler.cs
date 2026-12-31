@@ -65,9 +65,7 @@ namespace EventHub.Application.Features.Bookings.Commands.CreateBooking
                         ErrorType.Validation));
             }
 
-            if (input.Items.Any(item =>
-                item.Quantity <= 0 ||
-                item.TicketCategoryId == Guid.Empty))
+            if (input.Items.Any(item =>item.Quantity <= 0 ||item.TicketCategoryId == Guid.Empty))
             {
                 return Result<CreateBookingResponse>.Fail(
                     new Error(
@@ -318,10 +316,7 @@ namespace EventHub.Application.Features.Bookings.Commands.CreateBooking
             }
         }
 
-        private async Task<Booking?> GetBookingByIdempotencyKeyAsync(
-            Guid userId,
-            string idempotencyKey,
-            CancellationToken cancellationToken)
+        private async Task<Booking?> GetBookingByIdempotencyKeyAsync(Guid userId, string idempotencyKey,CancellationToken cancellationToken)
         {
             var specification =
                 new GetBookingByIdempotencyKeySpecification(
@@ -333,9 +328,7 @@ namespace EventHub.Application.Features.Bookings.Commands.CreateBooking
                 .GetByIdAsync(specification, cancellationToken);
         }
 
-        private static bool HasSameRequest(
-            Booking booking,
-            CreateBookingRequest request)
+        private static bool HasSameRequest(Booking booking,CreateBookingRequest request)
         {
             if (booking.EventId != request.EventId ||
                 request.Items is null ||
@@ -363,9 +356,7 @@ namespace EventHub.Application.Features.Bookings.Commands.CreateBooking
             return existingItems.SequenceEqual(requestedItems);
         }
 
-        private async Task<CreateBookingResponse> MapExistingBookingResponseAsync(
-            Booking booking,
-            CancellationToken cancellationToken)
+        private async Task<CreateBookingResponse> MapExistingBookingResponseAsync(Booking booking,CancellationToken cancellationToken)
         {
             var eventSpecification =
                 new GetEventForBookingSpecification(booking.EventId);

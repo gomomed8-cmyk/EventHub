@@ -1,5 +1,4 @@
-﻿using EventHub.Domain.Entities;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 
 
 namespace EventHub.Application.DTOs.Booking
