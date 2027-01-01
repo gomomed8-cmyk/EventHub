@@ -78,6 +78,39 @@ namespace EventHub.UnitTests.Features.Bookings
         }
 
         [Fact]
+        public async Task Handle_WhenIdempotencyKeyContainsOnlyWhitespace_ReturnsValidation()
+        {
+            var mockUnitOfWork = new Mock<IUnitOfWork>();
+
+            var mockCurrentUser = new Mock<ICurrentUserService>();
+
+            mockCurrentUser
+                .Setup(x => x.UserId)
+                .Returns(Guid.NewGuid());
+
+            var mockMapper = new Mock<IMapper>();
+
+            var handler = new CreateBookingCommandHandler(
+                mockUnitOfWork.Object,
+                mockCurrentUser.Object,
+                mockMapper.Object);
+
+            var command = new CreateBookingCommand
+                ( new CreateBookingRequest(),
+                "  "
+                );
+
+            var result = await handler.Handle(command, CancellationToken.None);
+
+            Assert.True(result.IsFailure);
+
+            Assert.Contains(result.Errors, error => error.Code == "Booking.IdempotencyKeyRequired"
+            && error.ErrorType==ErrorType.Validation);
+
+            mockUnitOfWork.VerifyNoOtherCalls();
+        }
+
+        [Fact]
         public async Task Handle_WhenIdempotencyKeyLengthMoreThan100_ReturnsValidationError()
         {
             var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -139,6 +172,44 @@ namespace EventHub.UnitTests.Features.Bookings
             Assert.True(result.IsFailure);
 
             Assert.Contains(result.Errors, error => error.Code == "Booking.ItemsEmpty");
+
+            mockUnitOfWork.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task Handle_WhenBookingItemsAreNull_ReturnsValidation()
+        {
+            var mockUnitOfWork = new Mock<IUnitOfWork>();
+
+            var mockCurrentUser = new Mock<ICurrentUserService>();
+
+            mockCurrentUser
+                .Setup(x => x.UserId)
+                .Returns(Guid.NewGuid());
+
+            var mockMapper = new Mock<IMapper>();
+
+            var handler = new CreateBookingCommandHandler(
+                mockUnitOfWork.Object,
+                mockCurrentUser.Object,
+                mockMapper.Object);
+
+            var request = new CreateBookingRequest
+            {
+                Items = null!
+            };
+
+            var command = new CreateBookingCommand
+                ( request,
+                "test-idempotency-key"
+                );
+
+            var result = await handler.Handle(command, CancellationToken.None);
+
+            Assert.True(result.IsFailure);
+
+            Assert.Contains(result.Errors, error => error.Code == "Booking.ItemsEmpty"
+             && error.ErrorType == ErrorType.Validation);
 
             mockUnitOfWork.VerifyNoOtherCalls();
         }
